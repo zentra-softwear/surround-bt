@@ -54,13 +54,15 @@ $ZipOut = Join-Path $Out "Surround-BT-Windows-Portable.zip"
 Compress-Archive -Path "$DistApp\*" -DestinationPath $ZipOut -Force
 
 Write-Host "4/4 Instalador Windows (Inno Setup)..."
-$Iscc = Get-Command iscc -ErrorAction SilentlyContinue
-if (-not $Iscc) {
-    $DefaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-    if (Test-Path $DefaultIscc) { $Iscc = Get-Item $DefaultIscc }
+$IsccPath = $null
+$IsccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+if ($IsccCmd) {
+    $IsccPath = $IsccCmd.Source
+} elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
+    $IsccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 }
-if ($Iscc) {
-    & $Iscc.FullName (Join-Path $Root "packaging\windows\installer.iss")
+if ($IsccPath) {
+    & $IsccPath (Join-Path $Root "packaging\windows\installer.iss")
 } else {
     Write-Warning "Inno Setup (iscc) no encontrado; se genero solo Surround-BT-Windows-Portable.zip."
 }
