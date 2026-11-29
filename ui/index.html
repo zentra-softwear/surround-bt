@@ -526,6 +526,12 @@ body.simple .card > p.note{display:none}
 @media (max-width:760px){.view-seg{width:100%}}
 
 .seg2{grid-template-columns:repeat(2,1fr)} .seg2 .thumb{width:calc((100% - 8px)/2)}
+.mac-only{display:none}
+.mac-app .mac-only,.win-app .mac-only{display:inline-flex}
+.mac-app .side{padding-top:46px}
+.mac-app .wiz-in,.mac-app .help-in{padding-top:46px}
+.live-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+@media (max-width:760px){.mac-app .side{padding-top:6px}}
 </style>
 </head>
 <body>
@@ -605,6 +611,7 @@ body.simple .card > p.note{display:none}
           <div class="seg-panel" id="panel-test"><p class="note">Un ruido suave recorre los canales L → C → R → Rs → Ls dos veces (unos 15 segundos) y se detiene solo. En el plano se ilumina el canal que suena, para que confirmes que viene del lugar correcto.</p></div>
           <div class="seg-panel" id="panel-file" hidden>
             <div class="list files" id="files" role="radiogroup" aria-label="Archivos"></div>
+            <div class="live-actions"><button class="ghost mac-only" id="pickFileBtn" style="margin-top:0">Elegir archivo…</button></div>
             <input class="path" id="path" placeholder="…o pega la ruta de un archivo" spellcheck="false" autocomplete="off">
             <p class="note" style="margin-top:8px">5.1 y 7.1 se reproducen tal cual. El estéreo se convierte a surround.</p>
           </div>
@@ -629,7 +636,8 @@ body.simple .card > p.note{display:none}
             <div class="presets" id="objKind" role="radiogroup" aria-label="Sonido 3D"><button class="chip" data-k="pink" role="radio">Ruido</button><button class="chip" data-k="bell" role="radio">Campana</button></div>
             <div class="list" style="margin-top:12px"><div class="row"><div class="grow"><div class="t">Dar vueltas</div></div><button class="switch" role="switch" id="orbitSw" aria-label="Dar vueltas"></button></div></div>
           </div>
-          <div class="seg-panel" id="panel-live" hidden><p class="note">Toma lo que suena en la Mac: Netflix, YouTube, Spotify. En <b>Ajustes → Sonido → Salida</b> elige <b>BlackHole 2ch</b>. Al reproducir, el volumen de la Mac sube solo al 100 % y lo controlas desde aquí.</p>
+          <div class="seg-panel" id="panel-live" hidden><p class="note" id="liveNote">Toma lo que suena en la Mac: Netflix, YouTube, Spotify. Al reproducir, el volumen de la Mac sube solo al 100 % y lo controlas desde aquí.</p>
+            <div class="live-actions" id="liveActions"></div>
             <div class="gain-step" style="margin-top:12px"><span>Entrada</span><span style="display:flex;align-items:center;gap:10px"><span class="meter" style="display:block;width:90px"><i id="inMeter"></i></span><span class="mono" id="inVal" style="width:56px;text-align:right">—</span></span></div></div>
         </div>
 
@@ -794,6 +802,7 @@ body.simple .card > p.note{display:none}
         <div class="list">
           <div class="row"><div class="grow"><div class="t">Opciones avanzadas</div><div class="s note" style="white-space:normal">Ecualizador, niveles por canal, ruido del cuarto, perfiles y detalles técnicos.</div></div>
             <button class="switch" role="switch" id="advBtn" aria-label="Opciones avanzadas"></button></div>
+          <button class="row" id="drvRow" hidden><div class="grow"><div class="t" id="drvTitle">Driver de audio virtual</div><div class="s note" id="drvSub" style="white-space:normal"></div></div><span class="chev">›</span></button>
           <button class="row" id="helpBtn2"><div class="grow"><div class="t">Ayuda</div></div><span class="chev">›</span></button>
           <button class="row" id="rerunWiz2"><div class="grow"><div class="t">Volver a configurar desde cero</div></div><span class="chev">›</span></button>
         </div>
@@ -846,8 +855,8 @@ body.simple .card > p.note{display:none}
     <details><summary>Suena como teléfono o con mala calidad</summary><p>Eso es el «modo llamada» del Bluetooth: pasa cuando algo usa el micrófono del parlante. La app ya elige el micrófono de la Mac, pero revisa <b>Ajustes → Sonido → Entrada</b> y elige el de la Mac. Si sigue, apaga y prende ese parlante.</p></details>
     <details><summary>El sonido va atrasado respecto al video</summary><p>El Bluetooth tarda unos 0,3–0,5 s. Para películas usa <b>Fuente → Archivo</b> con el video: la app atrasa la imagen lo mismo y los labios coinciden. En Netflix o YouTube (audio de la Mac) no se puede atrasar la imagen.</p></details>
     <details><summary>¿Cómo pongo Netflix, Spotify o YouTube?</summary><ol>
-      <li>Instala <b>BlackHole</b> (gratis) <button class="small-link" data-open="blackhole">Descargar</button>.</li>
-      <li>Toca <button class="small-link" id="helpMacAudio">Usar audio de la Mac</button> (la salida de la Mac pasa a BlackHole).</li>
+      <li>Instala el driver virtual incluido <b>Surround BT Audio</b> <button class="small-link" id="helpInstallDrv">Instalar incluido</button> (no necesitas BlackHole; si ya lo tienes, también funciona).</li>
+      <li>Toca <button class="small-link" id="helpMacAudio">Usar audio de la Mac</button> (la salida de la Mac pasa al driver virtual).</li>
       <li>En la app elige <b>Fuente → En vivo</b> y <b>Reproducir</b>.</li></ol></details>
     <details><summary>¿Cómo pongo música desde el iPhone?</summary><ol>
       <li>En la Mac activa el <b>Receptor AirPlay</b> <button class="small-link" data-open="airplay">Abrir ajuste</button>.</li>
@@ -895,7 +904,7 @@ body.simple .card > p.note{display:none}
   <div class="help-in">
     <div class="eq-head"><h2 id="pickTitle">Modelo</h2><button class="pill-btn" id="pickClose">Cerrar</button></div>
     <p class="note" id="pickFor" style="margin-top:6px"></p>
-    <input class="path" id="pickQ" placeholder="Busca: JBL Flip, Bose, Sony XB33, UE Boom…" autocomplete="off">
+    <input class="path" id="pickQ" placeholder="Busca marca o modelo de tu parlante…" autocomplete="off">
     <div class="list pick-list" id="pickList"></div>
     <p class="note" style="margin-top:10px">¿No está? Elige «Parlante pequeño / mediano / grande» según su tamaño. Los datos son aproximados; al calibrar, la app usa lo que mide de verdad.</p>
   </div>
@@ -1092,7 +1101,84 @@ function setMode(m){
   document.querySelectorAll("#seg button").forEach(b=>b.setAttribute("aria-checked",b.dataset.mode===m));
   for(const k of ["test","file","live","3d"]) $("#panel-"+k).hidden = k!==m;
   if(m==="file" && !$("#files").dataset.loaded) loadFiles();
+  if(m==="live") refreshLivePanel();
 }
+async function installIncludedDriver(btn, onDone){
+  const prev=btn?btn.textContent:"";
+  if(btn){ btn.disabled=true; btn.textContent="Instalando…"; }
+  try{
+    const res=await api("/api/install-driver",{});
+    toast(`Listo: ${res.loopback||"Surround BT Audio"} activo`);
+    if(onDone) await onDone();
+    refreshDriverRow();
+  }catch(e){
+    if(btn){ btn.disabled=false; btn.textContent=prev; }
+  }
+}
+async function refreshDriverRow(){
+  const row=$("#drvRow"); if(!row) return;
+  try{
+    const r=await fetch("/api/setup"); if(!r.ok) return;
+    const info=await r.json();
+    if(!info.driver_bundled && !info.driver_installed){ row.hidden=true; return; }
+    row.hidden=false;
+    row.dataset.installed=info.driver_installed?"1":"0";
+    $("#drvTitle").textContent=info.driver_installed?"Desinstalar Surround BT Audio":"Instalar Surround BT Audio (incluido)";
+    $("#drvSub").textContent=info.driver_installed
+      ?"Driver virtual instalado en macOS. Quítalo cuando quieras."
+      :"Captura Netflix, Spotify y YouTube sin instalar BlackHole.";
+  }catch(e){}
+}
+const drvRow=$("#drvRow");
+if(drvRow) drvRow.addEventListener("click",async()=>{
+  if(drvRow.dataset.installed==="1"){
+    if(!confirm("¿Desinstalar el driver virtual Surround BT Audio de tu Mac?")) return;
+    try{ await api("/api/uninstall-driver",{}); toast("Driver desinstalado"); refreshDriverRow(); refreshLivePanel(); }catch(e){}
+  }else{
+    await installIncludedDriver(null, async()=>{ await refreshLivePanel(); });
+  }
+});
+const helpDrv=$("#helpInstallDrv");
+if(helpDrv) helpDrv.addEventListener("click",()=>installIncludedDriver(helpDrv, refreshLivePanel));
+async function refreshLivePanel(){
+  const box=$("#liveActions"); if(!box) return;
+  try{
+    const r=await fetch("/api/setup"); if(!r.ok) return;
+    const info=await r.json();
+    if(info.native_loopback){
+      box.innerHTML=`<span class="note">✓ Audio de Windows listo automáticamente (WASAPI Loopback · sin drivers extra). Toca <b>Reproducir</b>.</span>`;
+    }else if(info.loopback){
+      const active=info.mac_output===info.loopback;
+      box.innerHTML=active
+        ? `<span class="note">✓ El equipo ya envía el audio a <b>${info.loopback}</b>. Toca <b>Reproducir</b>.</span>`
+        : `<button class="ghost" id="liveUseMac" style="margin-top:0">Usar audio de la Mac (${info.loopback})</button>`;
+      const b=box.querySelector("#liveUseMac");
+      if(b) b.addEventListener("click",()=>api("/api/use-mac-audio",{}).then(()=>{ toast("Audio conectado a Surround BT"); refreshLivePanel(); }).catch(()=>{}));
+    }else if(info.driver_bundled){
+      box.innerHTML=`<button class="ghost" id="liveInstallDrv" style="margin-top:0">Instalar Surround BT Audio (incluido)</button><span class="note">No necesitas BlackHole · te pedirá contraseña de la Mac una sola vez.</span>`;
+      box.querySelector("#liveInstallDrv").addEventListener("click",e=>installIncludedDriver(e.currentTarget, refreshLivePanel));
+    }else{
+      box.innerHTML=`<button class="ghost" id="liveGetBH" style="margin-top:0">Descargar driver virtual</button><button class="small-link" id="liveReBH">Ya lo instalé</button>`;
+      box.querySelector("#liveGetBH").addEventListener("click",()=>api("/api/open",{what:"blackhole"}).catch(()=>{}));
+      box.querySelector("#liveReBH").addEventListener("click",refreshLivePanel);
+    }
+  }catch(e){}
+}
+const pickBtn=$("#pickFileBtn");
+if(pickBtn) pickBtn.addEventListener("click",async()=>{
+  if(window.webkit?.messageHandlers?.pickFile){
+    window.webkit.messageHandlers.pickFile.postMessage(null);
+  }else if(window.pywebview?.api?.pick_file){
+    const p=await window.pywebview.api.pick_file();
+    if(p) window.__onPickedFile(p);
+  }
+});
+window.__onPickedFile = p => {
+  if(!p) return;
+  selectedFile=p; $("#path").value=p;
+  $("#files").querySelectorAll(".row").forEach(x=>x.setAttribute("aria-checked",false));
+  toast("Archivo listo: "+p.split("/").pop());
+};
 document.querySelectorAll("#seg button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
 const checkSvg='<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 async function loadFiles(){
@@ -1613,17 +1699,36 @@ function wizCalibrate(b){
 }
 function wizSources(b){
   const lb=W.info&&W.info.loopback;
+  const nativeLb=!!(W.info&&W.info.native_loopback);
+  const isWin=W.info&&W.info.platform==="windows";
+  const bundled=!!(W.info&&W.info.driver_bundled);
+  const actionHtml = nativeLb
+    ? '<span class="note"><b>✓ Listo en Windows:</b> no hace falta instalar ningún driver adicional.</span>'
+    : lb
+    ? '<button class="pill-btn" style="background:var(--recess)" id="wzMac">Usar audio de la Mac</button>'
+    : (bundled
+      ? '<button class="pill-btn" style="background:var(--azure);color:var(--azure-ink);border-color:var(--azure)" id="wzInstallDrv">Instalar Surround BT Audio (incluido)</button>'
+      : '<button class="pill-btn" style="background:var(--recess)" id="wzBH">Descargar driver virtual</button> <button class="small-link" id="wzBHok">Ya lo instalé</button>');
+  const descHtml = nativeLb
+    ? "Captura el audio de Windows directamente por WASAPI Loopback (sin BlackHole ni VB-Cable)."
+    : lb
+    ? `Ya tienes <b>${lb}</b>. `
+    : (bundled
+      ? "Incluye su propio driver virtual (<b>Surround BT Audio</b>), sin descargar BlackHole. Te pedirá tu contraseña de la Mac una vez."
+      : "Necesita un driver virtual gratuito.");
+  const airplayCard = isWin ? "" : `<div class="tip"><span class="n">⌁</span><div><b>Desde el iPhone</b><div class="note">Activa el Receptor AirPlay en la Mac y elige tu Mac en AirPlay del iPhone.</div>
+      <div style="margin-top:8px"><button class="pill-btn" style="background:var(--recess)" id="wzAir">Abrir ajuste de AirPlay</button></div></div></div>`;
   b.innerHTML=`<div class="tips">
-    <div class="tip"><span class="n">♪</span><div><b>Películas y música guardadas en la Mac</b><div class="note">Fuente → <b>Archivo</b>. Si es un video, la imagen se sincroniza con el sonido.</div></div></div>
-    <div class="tip"><span class="n">▶︎</span><div><b>Netflix, Spotify, YouTube…</b><div class="note">${lb?`Ya tienes ${lb}. `:"Necesita <b>BlackHole</b>, gratis (pide la contraseña de la Mac al instalar). "}</div>
-      <div style="margin-top:8px">${lb?'<button class="pill-btn" style="background:var(--recess)" id="wzMac">Usar audio de la Mac</button>':'<button class="pill-btn" style="background:var(--recess)" id="wzBH">Descargar BlackHole</button> <button class="small-link" id="wzBHok">Ya lo instalé</button>'}</div></div></div>
-    <div class="tip"><span class="n">⌁</span><div><b>Desde el iPhone</b><div class="note">Activa el Receptor AirPlay en la Mac y elige tu Mac en AirPlay del iPhone.</div>
-      <div style="margin-top:8px"><button class="pill-btn" style="background:var(--recess)" id="wzAir">Abrir ajuste de AirPlay</button></div></div></div></div>`;
+    <div class="tip"><span class="n">♪</span><div><b>Películas y música guardadas</b><div class="note">Fuente → <b>Archivo</b>. Si es un video, la imagen se sincroniza con el sonido.</div></div></div>
+    <div class="tip"><span class="n">▶︎</span><div><b>Netflix, Spotify, YouTube…</b><div class="note">${descHtml}</div>
+      <div style="margin-top:8px">${actionHtml}</div></div></div>
+    ${airplayCard}</div>`;
   const q=id=>b.querySelector(id);
-  q("#wzMac")&&q("#wzMac").addEventListener("click",()=>api("/api/use-mac-audio",{}).then(()=>toast("La Mac ahora suena por Surround BT")).catch(()=>{}));
+  q("#wzMac")&&q("#wzMac").addEventListener("click",()=>api("/api/use-mac-audio",{}).then(()=>toast("El equipo ahora suena por Surround BT")).catch(()=>{}));
+  q("#wzInstallDrv")&&q("#wzInstallDrv").addEventListener("click",e=>installIncludedDriver(e.currentTarget, async()=>{ W.info=await (await fetch("/api/setup")).json(); renderWizard(); }));
   q("#wzBH")&&q("#wzBH").addEventListener("click",()=>api("/api/open",{what:"blackhole"}));
   q("#wzBHok")&&q("#wzBHok").addEventListener("click",async()=>{ W.info=await (await fetch("/api/setup")).json(); renderWizard(); });
-  q("#wzAir").addEventListener("click",()=>api("/api/open",{what:"airplay"}));
+  q("#wzAir")&&q("#wzAir").addEventListener("click",()=>api("/api/open",{what:"airplay"}));
 }
 function wizDone(b){
   const rep=S&&S.report; const n=W.chosen.length;
@@ -1952,7 +2057,7 @@ function renderStatus(){
   const fileName = S.file ? S.file.split("/").pop() : "";
   $("#trT").textContent = playing ? (S.playing==="file"?fileName:MODE_NAME[S.playing]) : (S.calibration.waiting?"Gira la Mac 180°":S.calibration.running?"Calibrando…":"Detenido");
   renderCalOpts();
-  $("#trS").textContent = playing ? (S.playing==="live"&&(S.input_peak||0)<0.001?"no llega audio de BlackHole":S.playing==="test"&&S.channel?`canal ${S.channel}`:(worst!==null?`desfase máx ±${worst.toFixed(1)} ms`:"iniciando…")) : `${MODE_NAME[mode]} · ${fmt(S.volume_db,0," dB").replace("+0","0")}`;
+  $("#trS").textContent = playing ? (S.playing==="live"&&(S.input_peak||0)<0.001?"no llega audio de la Mac":S.playing==="test"&&S.channel?`canal ${S.channel}`:(worst!==null?`desfase máx ±${worst.toFixed(1)} ms`:"iniciando…")) : `${MODE_NAME[mode]} · ${fmt(S.volume_db,0," dB").replace("+0","0")}`;
   $("#ctaTxt").textContent = playing ? "Detener" : "Reproducir";
   renderProgress();
   renderVideo();
@@ -1989,7 +2094,7 @@ function refreshDetail(){
   const lv=s.live; dds[2].textContent=lv?fmt(lv.fill_err_ms,1," ms"):"—"; dds[3].textContent=lv?fmt(lv.drift_ppm,0," ppm"):"—"; dds[4].textContent=lv?String(lv.underruns):"—";
   if(dds.length>=8 && lv){ dds[6].textContent=`${lv.bass_limiting_pct}% del tiempo`; dds[7].textContent=`${lv.limiting_pct}% del tiempo`; }
 }
-setMode("test"); poll();
+setMode("test"); poll(); refreshDriverRow();
 fetch("/api/state").then(r=>r.ok?r.json():null).then(j=>{ if(j && (!j.onboarded || location.hash==="#setup")) openWizard(); }).catch(()=>{});
 if(location.hash==="#advisor") setTimeout(()=>$("#suggestBtn").click(),1500);
 </script>

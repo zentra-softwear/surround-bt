@@ -2,6 +2,7 @@
 packaging/out/
 packaging/build/
 packaging/.venv/
+packaging/.venv-win/
 bin/btconnect
 __pycache__/
 *.pyc

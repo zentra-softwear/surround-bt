@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import socket
+import sys
 import math
 import threading
 import time
@@ -22,7 +24,7 @@ from . import render
 from .engine import Engine
 from .sources import ChannelWalkSource, FileSource, LiveInputSource, ObjectSource, SilenceSource
 
-from .paths import BIN, CONFIG, PROFILES, RES as ROOT, UI
+from .paths import BIN, CONFIG, DRIVER, PROFILES, RES as ROOT, UI
 VIDEO_EXT = {".mp4", ".m4v", ".mov", ".webm", ".mkv"}
 MEDIA_EXT = {".mkv", ".mp4", ".mov", ".m4v", ".avi", ".mp3", ".m4a", ".flac", ".wav", ".aac", ".ogg", ".ac3"}
 
@@ -71,7 +73,7 @@ class Controller:
     # --- reproducción ----------------------------------------------------------
     # --- motor persistente ------------------------------------------------------------
     # Las salidas Bluetooth quedan abiertas mientras la app está abierta (enviando silencio si no suena
-    # nada): reabrirlas reinicia el retraso de cada parlante, que tarda ~40 s en asentarse (medido).
+    # nada) para mantener estable el retraso de cada parlante al iniciar reproducción.
     def _sig(self):
         return tuple((s["name"], s["device"]) for s in self.cfg["speakers"])
 
@@ -152,7 +154,7 @@ class Controller:
             elif mode == "live":
                 lb = coreaudio.loopback_name()
                 if not lb:
-                    raise RuntimeError("Para el audio de la Mac hace falta BlackHole (gratis). Ve a Ayuda → «Audio de la Mac».")
+                    raise RuntimeError("Falta el driver de audio virtual. Toca «Instalar Surround BT Audio (incluido)» en Fuente → En vivo.")
                 if any(lb.lower() in str(s["device"]).lower() for s in self.cfg["speakers"]):
                     raise RuntimeError(f"Quita {lb} de la lista de parlantes para usar el modo en vivo.")
                 check_live_output(lb)
@@ -366,8 +368,13 @@ class Controller:
                 for d in devs if d["output"] and d["kind"] not in ("virtual", "aggregate")
                 and "salida múltiple" not in d["name"].lower() and "multi-output" not in d["name"].lower()]
         outs.sort(key=lambda d: (d["kind"] != "bluetooth", d["name"]))
-        return {"outputs": outs, "loopback": coreaudio.loopback_name(), "mic": coreaudio.preferred_mic(),
+        lb = coreaudio.loopback_name()
+        return {"outputs": outs, "loopback": lb, "mic": coreaudio.preferred_mic(),
                 "mac_output": coreaudio.default_output_name(), "onboarded": bool(self.cfg.get("onboarded")),
+                "platform": "windows" if sys.platform == "win32" else "macos",
+                "native_loopback": bool(sys.platform == "win32" and lb == coreaudio.WIN_LOOPBACK_NAME),
+                "driver_bundled": sys.platform == "darwin" and DRIVER.is_dir(),
+                "driver_installed": coreaudio.driver_installed(),
                 "layouts": list(self.LAYOUTS)}
 
     def setup_speakers(self, devices: list, layout: str):
@@ -421,27 +428,116 @@ class Controller:
             self.cfg["onboarded"] = True
             self.save()
 
-    SETTINGS_URLS = {
-        "bluetooth": "x-apple.systempreferences:com.apple.BluetoothSettings",
-        "sound": "x-apple.systempreferences:com.apple.Sound-Settings.extension",
-        "airplay": "x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension",
-        "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-        "blackhole": "https://existential.audio/blackhole/",
-    }
+    SETTINGS_URLS = (
+        {
+            "bluetooth": "ms-settings:bluetooth",
+            "sound": "ms-settings:sound",
+            "airplay": "ms-settings:sound",
+            "microphone": "ms-settings:privacy-microphone",
+            "blackhole": "https://vb-audio.com/Cable/",
+        }
+        if sys.platform == "win32"
+        else {
+            "bluetooth": "x-apple.systempreferences:com.apple.BluetoothSettings",
+            "sound": "x-apple.systempreferences:com.apple.Sound-Settings.extension",
+            "airplay": "x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension",
+            "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+            "blackhole": "https://existential.audio/blackhole/",
+        }
+    )
 
     def open_settings(self, what: str):
         import subprocess
         url = self.SETTINGS_URLS.get(what)
         if not url:
             raise RuntimeError("Destino desconocido")
-        subprocess.run(["open", url], check=False)
+        if sys.platform == "win32":
+            os.startfile(url)
+        else:
+            subprocess.run(["open", url], check=False)
 
     def use_mac_audio(self):
         """Pone la salida de la Mac en el dispositivo virtual (para que Netflix/Spotify pasen por aquí)."""
         lb = coreaudio.loopback_name()
         if not lb:
-            raise RuntimeError("Primero instala BlackHole (gratis).")
+            raise RuntimeError("Primero instala el driver de audio incluido (Surround BT Audio).")
         coreaudio.set_default_output(lb)
+
+    def _refresh_portaudio(self):
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception:
+            pass
+
+    def install_driver(self) -> dict:
+        """Instala SurroundBTAudio.driver en CoreAudio HAL con el diálogo nativo de contraseña de macOS."""
+        import shlex
+        import subprocess
+        if not DRIVER.is_dir():
+            raise RuntimeError("Driver virtual no incluido en esta copia. Usa Surround BT.app o ejecuta ./packaging/build.sh.")
+        src = shlex.quote(str(DRIVER.resolve()))
+        dst = "/Library/Audio/Plug-Ins/HAL/SurroundBTAudio.driver"
+        cmd = (
+            f"mkdir -p /Library/Audio/Plug-Ins/HAL && "
+            f"rm -rf {shlex.quote(dst)} && "
+            f"cp -R {src} {shlex.quote(dst)} && "
+            f"chown -R root:wheel {shlex.quote(dst)} && "
+            f"chmod -R 755 {shlex.quote(dst)} && "
+            f"launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || killall -9 coreaudiod 2>/dev/null || true"
+        )
+        as_cmd = cmd.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'do shell script "{as_cmd}" with prompt "Surround BT necesita permiso para instalar su driver de audio virtual (Surround BT Audio)." with administrator privileges'
+        with self.lock:
+            self.shutdown()
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout or "").strip()
+            if "cancel" in err.lower() or "-128" in err:
+                raise RuntimeError("Instalación cancelada.")
+            raise RuntimeError(f"No se pudo instalar el driver: {err or 'error desconocido'}")
+        # Esperar a que coreaudiod reinicie y registre Surround BT Audio
+        lb = None
+        for _ in range(32):
+            time.sleep(0.25)
+            lb = coreaudio.loopback_name()
+            if lb:
+                break
+        with self.lock:
+            self._refresh_portaudio()
+            if lb:
+                coreaudio.set_default_output(lb)
+        self.warm_up()
+        if not lb:
+            raise RuntimeError("El driver se instaló, pero macOS todavía está cargando el audio. Espera unos segundos o reinicia la app.")
+        return {"loopback": lb, "installed": True}
+
+    def uninstall_driver(self) -> dict:
+        """Desinstala SurroundBTAudio.driver de CoreAudio HAL."""
+        import shlex
+        import subprocess
+        dst = "/Library/Audio/Plug-Ins/HAL/SurroundBTAudio.driver"
+        if not Path(dst).exists():
+            return {"installed": False}
+        cmd = (
+            f"rm -rf {shlex.quote(dst)} && "
+            f"launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || killall -9 coreaudiod 2>/dev/null || true"
+        )
+        as_cmd = cmd.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'do shell script "{as_cmd}" with prompt "Surround BT necesita permiso para desinstalar el driver Surround BT Audio." with administrator privileges'
+        with self.lock:
+            self.shutdown()
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout or "").strip()
+            if "cancel" in err.lower() or "-128" in err:
+                raise RuntimeError("Desinstalación cancelada.")
+            raise RuntimeError(f"No se pudo desinstalar el driver: {err or 'error desconocido'}")
+        time.sleep(1.5)
+        with self.lock:
+            self._refresh_portaudio()
+        self.warm_up()
+        return {"installed": False}
 
     # --- sala 3D --------------------------------------------------------------------------
     def set_room3d(self, data: dict):
@@ -955,25 +1051,27 @@ class Controller:
 
 
 def check_live_output(lb: str = "BlackHole"):
-    """La Mac debe sonar hacia BlackHole; si es así, su volumen va al 100 % (BlackHole no se oye directo,
-    el volumen real lo pone la app). Con el volumen de la Mac bajo, el audio llega atenuado."""
+    """En macOS el equipo debe sonar hacia el driver virtual; en Windows WASAPI Loopback captura directo."""
+    if sys.platform == "win32" and lb == coreaudio.WIN_LOOPBACK_NAME:
+        return
     import subprocess
-    out = coreaudio.default_output_name()   # directo de CoreAudio: no hace falta reiniciar nada
+    out = coreaudio.default_output_name()
     if lb.lower() not in out.lower():
-        raise RuntimeError(f"La salida de la Mac es «{out}». Cámbiala a «{lb}» en Ajustes → Sonido → Salida "
-                           f"(o toca «Usar audio de la Mac» en la app).")
-    subprocess.run(["osascript", "-e", "set volume output volume 100 without output muted"], check=False)
+        raise RuntimeError(f"La salida del equipo es «{out}». Cámbiala a «{lb}» en Ajustes → Sonido → Salida "
+                           f"(o toca «Usar audio del equipo» en la app).")
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", "set volume output volume 100 without output muted"], check=False)
 
 
 def is_virtual(device: str) -> bool:
-    if "blackhole" in device.lower() or "soundflower" in device.lower():
+    low = device.lower()
+    if any(k in low for k in ("surround bt audio", "blackhole", "soundflower", "windows wasapi", "vb-audio", "cable input", "cable output")):
         return True
     return any(d["name"] == device and d["kind"] in ("virtual", "aggregate") for d in coreaudio.list_devices())
 
 
 def list_outputs(configured: set) -> list:
-    """Salidas para agregar, leídas en vivo de CoreAudio: la lista de PortAudio se congela mientras el
-    motor está abierto, así que un parlante conectado con la app abierta no aparecía."""
+    """Salidas de audio disponibles."""
     out = []
     for d in coreaudio.list_devices():
         if d["output"] and d["kind"] not in ("virtual", "aggregate") and "salida múltiple" not in d["name"].lower() \
@@ -985,7 +1083,7 @@ def list_outputs(configured: set) -> list:
 
 def list_media() -> list:
     found = []
-    for base in ("Movies", "Music", "Downloads", "Desktop"):
+    for base in ("Videos", "Movies", "Music", "Downloads", "Desktop"):
         root = Path.home() / base
         if not root.exists():
             continue
@@ -993,7 +1091,7 @@ def list_media() -> list:
             for p in root.rglob("*"):
                 if len(found) >= 60:
                     break
-                if p.suffix.lower() in MEDIA_EXT and p.is_file() and "/." not in str(p):
+                if p.suffix.lower() in MEDIA_EXT and p.is_file() and "/." not in str(p) and "\\." not in str(p):
                     found.append({"path": str(p), "name": p.name, "folder": base,
                                   "mtime": p.stat().st_mtime})
         except (PermissionError, OSError):
@@ -1003,42 +1101,58 @@ def list_media() -> list:
 
 
 def lan_ip() -> str:
-    """IP de esta Mac en la Wi-Fi/Ethernet local (privada). Ignora VPN y Tailscale (100.64/10, utun):
-    el iPhone en la misma Wi-Fi llega directo, sin instalar nada."""
+    """IP local en la Wi-Fi/Ethernet (privada). Ignora VPN y Tailscale."""
     import ipaddress
-    import subprocess
+    if sys.platform == "darwin":
+        import subprocess
+        try:
+            out = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=5).stdout
+        except Exception:
+            out = ""
+        iface, cands = "", []
+        for line in out.splitlines():
+            if line and not line[0].isspace():
+                iface = line.split(":")[0]
+            elif "inet " in line and iface.startswith(("en", "bridge")):
+                ip = line.split()[1]
+                a = ipaddress.ip_address(ip)
+                if a.is_private and not a.is_loopback and a not in ipaddress.ip_network("100.64.0.0/10"):
+                    cands.append((iface != "en0", iface, ip))
+        if cands:
+            return sorted(cands)[0][2]
     try:
-        out = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=5).stdout
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        a = ipaddress.ip_address(ip)
+        if a.is_private and not a.is_loopback:
+            return ip
     except Exception:
-        out = ""
-    iface, cands = "", []
-    for line in out.splitlines():
-        if line and not line[0].isspace():
-            iface = line.split(":")[0]
-        elif "inet " in line and iface.startswith(("en", "bridge")):
-            ip = line.split()[1]
-            a = ipaddress.ip_address(ip)
-            if a.is_private and not a.is_loopback and a not in ipaddress.ip_network("100.64.0.0/10"):
-                cands.append((iface != "en0", iface, ip))     # en0 (Wi-Fi) primero
-    return sorted(cands)[0][2] if cands else "127.0.0.1"
+        pass
+    return "127.0.0.1"
 
 
 def computer_name() -> str:
-    import subprocess
-    try:
-        return subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
-    except Exception:
-        return "esta Mac"
+    if sys.platform == "darwin":
+        import subprocess
+        try:
+            return subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            return "esta Mac"
+    return socket.gethostname() or "este equipo"
 
 
 def local_hostname() -> str | None:
-    """Nombre Bonjour de esta Mac (p. ej. «Mi-Mac.local»): apunta a esta Mac y no a otra."""
-    import subprocess
-    try:
-        n = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()
-        return f"{n}.local" if n else None
-    except Exception:
-        return None
+    if sys.platform == "darwin":
+        import subprocess
+        try:
+            n = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()
+            return f"{n}.local" if n else None
+        except Exception:
+            return None
+    n = socket.gethostname()
+    return f"{n}.local" if n else None
 
 
 PORT = 8890
@@ -1208,6 +1322,10 @@ class Handler(BaseHTTPRequestHandler):
                 CTRL.open_settings(data.get("what", ""))
             elif path == "/api/use-mac-audio":
                 CTRL.use_mac_audio()
+            elif path == "/api/install-driver":
+                return self._json(CTRL.install_driver())
+            elif path == "/api/uninstall-driver":
+                return self._json(CTRL.uninstall_driver())
             elif path == "/api/placement":
                 return self._json(CTRL.advise(bool(data.get("move_listener")), data.get("mode")))
             elif path == "/api/placement/apply":
@@ -1248,16 +1366,27 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(host="0.0.0.0", port=8890):
+    import signal
     global CTRL, PORT
     PORT = port
     CTRL = Controller()
     CTRL.warm_up()          # conecta los parlantes al abrir la app; así el Bluetooth ya está asentado
     CTRL.watchdog()
+    ThreadingHTTPServer.allow_reuse_address = True
     httpd = ThreadingHTTPServer((host, port), Handler)
-    print(f"Surround BT en http://{'localhost' if host == '127.0.0.1' else host}:{port}  (Ctrl+C para salir)")
+
+    def _on_term(_signum, _frame):
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    try:
+        signal.signal(signal.SIGTERM, _on_term)
+    except Exception:
+        pass
+    print(f"Surround BT en http://{'localhost' if host == '127.0.0.1' else host}:{port}  (Ctrl+C para salir)", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        CTRL.stop()
+        httpd.server_close()
+        CTRL.shutdown()

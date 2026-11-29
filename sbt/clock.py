@@ -1,32 +1,36 @@
-"""Horas de CoreAudio → reloj de pared (time.monotonic).
+"""Horas del motor de audio del sistema → reloj de pared (time.monotonic).
 
 PortAudio informa en cada callback cuándo se capturó (entrada) o cuándo va a sonar (salida) la primera
-muestra del bloque, en el reloj del sistema (mach_absolute_time, en segundos). Esa hora es exacta (±10 µs);
-la hora a la que llega el callback no: macOS los entrega a tirones (±3–7 ms cuando convierte frecuencia)."""
+muestra del bloque en el reloj de alta resolución del sistema (mach_absolute_time en macOS;
+QueryPerformanceCounter / perf_counter en Windows)."""
 from __future__ import annotations
 
-import ctypes
+import sys
 import time
 
+if sys.platform == "darwin":
+    import ctypes
 
-class _Timebase(ctypes.Structure):
-    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+    class _Timebase(ctypes.Structure):
+        _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
 
+    _lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    _lib.mach_absolute_time.restype = ctypes.c_uint64
+    _tb = _Timebase()
+    _lib.mach_timebase_info(ctypes.byref(_tb))
+    _K = _tb.numer / _tb.denom * 1e-9
 
-_lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-_lib.mach_absolute_time.restype = ctypes.c_uint64
-_tb = _Timebase()
-_lib.mach_timebase_info(ctypes.byref(_tb))
-_K = _tb.numer / _tb.denom * 1e-9
-
-
-def host_now() -> float:
-    """Ahora, en el reloj de CoreAudio (s)."""
-    return _lib.mach_absolute_time() * _K
+    def host_now() -> float:
+        """Ahora, en el reloj de CoreAudio (s)."""
+        return _lib.mach_absolute_time() * _K
+else:
+    def host_now() -> float:
+        """Ahora, en el reloj de alta resolución del sistema (s)."""
+        return time.perf_counter()
 
 
 def to_mono(host_t: float) -> float:
-    """Una hora de CoreAudio pasada a time.monotonic (la diferencia entre ambos se lee en el momento)."""
+    """Una hora del dispositivo de audio pasada a time.monotonic."""
     return host_t + (time.monotonic() - host_now())
 
 

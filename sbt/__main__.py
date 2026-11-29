@@ -1,12 +1,12 @@
 """CLI de Surround BT.
 
   python3 -m sbt devices                      lista salidas/entradas de audio
-  python3 -m sbt init "JBL" "Sony" ...        crea config.json con esos parlantes (texto del nombre)
+  python3 -m sbt init "Parlante A" "Parlante B"  crea config.json con esos parlantes
   python3 -m sbt layout                       muestra cómo se reparten los canales según posiciones
   python3 -m sbt calibrate                    mide retrasos/volúmenes con el micrófono y los guarda
   python3 -m sbt test                         ruido que recorre L, C, R, Rs, Ls
   python3 -m sbt play pelicula.mkv            reproduce un archivo (5.1 real, o estéreo->surround)
-  python3 -m sbt live                         audio del sistema vía BlackHole
+  python3 -m sbt live                         audio del sistema (Surround BT Audio / BlackHole)
   python3 -m sbt ui                           interfaz en el navegador (http://localhost:8890)
 """
 from __future__ import annotations

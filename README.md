@@ -1,8 +1,8 @@
 # Surround BT
 
-Sonido envolvente virtual con múltiples parlantes Bluetooth en macOS. Cada parlante recibe su propio canal según su posición en la sala, el micrófono iguala retrasos, volumen y respuesta tonal, y el desfase de reloj Bluetooth se corrige en tiempo real.
+Convierte 2 a 4 parlantes Bluetooth en sonido envolvente real en **macOS y Windows** — sin cables, sin terminal y sin instalar BlackHole ni VB-Cable.
 
-| Modo Claro (Escritorio) | Modo Oscuro (Escritorio) |
+| Modo Claro | Modo Oscuro |
 | :---: | :---: |
 | ![Surround BT Modo Claro](assets/surround-light.png) | ![Surround BT Modo Oscuro](assets/surround-dark.png) |
 
@@ -10,63 +10,61 @@ Sonido envolvente virtual con múltiples parlantes Bluetooth en macOS. Cada parl
 
 ## Descargar
 
-- **[Descargar Surround BT para Mac (.dmg)](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT.dmg)**
+| Sistema | Descarga directa | Audio del sistema (Netflix, Spotify, YouTube) |
+| --- | --- | --- |
+| **macOS** (Apple Silicon · macOS 12+) | **[Surround-BT.dmg](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT.dmg)** | Driver virtual `Surround BT Audio` incluido en 1 clic (sin BlackHole) |
+| **Windows 10 / 11** (64-bit) | **[Surround-BT-Windows-Setup.exe](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT-Windows-Setup.exe)** · [Portable .zip](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT-Windows-Portable.zip) | Captura nativa WASAPI Loopback integrada (sin drivers extra) |
 
-### Requisitos
-- Mac con Apple Silicon (M1 o posterior) y macOS 12 o posterior.
-- 2 a 4 parlantes Bluetooth (pueden ser de distintas marcas; la calibración iguala retrasos, volumen y tono).
-- Para capturar audio del sistema (Netflix, YouTube, Spotify): [BlackHole 2ch](https://existential.audio/blackhole/) (gratuito).
+### Instalación en 3 pasos
 
-### Primera apertura (app sin notarizar)
-1. Abre el `.dmg` y arrastra **Surround BT** a **Aplicaciones**.
-2. Intenta abrirla; si macOS muestra un aviso, ve a **Ajustes del Sistema → Privacidad y seguridad** y selecciona **Abrir igualmente**.
-3. Concede permisos de **Micrófono** (para calibración) y **Bluetooth**.
+**En macOS:**
+1. Abre `Surround-BT.dmg` y arrastra **Surround BT** a **Aplicaciones**.
+2. Ábrela desde Aplicaciones. Si macOS muestra aviso de desarrollador no verificado: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
+3. Sigue el asistente de 3 minutos (conectar parlantes, ubicar en sala y calibrar con el micrófono).
 
----
-
-## Interfaz y Control
-
-- **Sala 3D y Plano 2D:** ubica parlantes y oyente arrastrándolos; incluye asistente acústico para sugerir ubicaciones según las dimensiones de la sala.
-- **Fuentes de audio:** Prueba de canales, Archivo (5.1/7.1 nativo o upmix estéreo con sincronización de video), Audio en vivo del sistema (BlackHole) y Objeto 3D interactivo.
-- **Calibración automática:** barridos acústicos con micrófono que igualan retraso (±1 ms), nivel (±0,3 dB) y ecualización FIR de fase lineal en 25 bandas (1/3 de octava).
-- **Control remoto desde el móvil:** código QR para controlar la sala desde cualquier navegador en la misma red local Wi-Fi.
-- **Modo claro y oscuro:** interfaz adaptable verificada con accesibilidad WCAG 2.2 en móvil, tablet y escritorio.
+**En Windows:**
+1. Ejecuta `Surround-BT-Windows-Setup.exe` (o descomprime el `.zip` portable y abre `Surround BT.exe`).
+2. Si Windows SmartScreen muestra aviso, haz clic en **Más información → Ejecutar de todas formas**.
+3. Sigue el asistente de 3 minutos; el audio del sistema funciona directo vía WASAPI Loopback.
 
 ---
 
-## Ejecutar o Compilar desde el Código
+## Qué hace
+
+- **Sincronía automática por reloj:** compensa retraso y deriva Bluetooth entre marcas distintas (`±1 ms`).
+- **Calibración acústica con micrófono:** iguala volumen, retraso y tono en 25 bandas (FIR de fase lineal).
+- **Audio del sistema integrado:** driver CoreAudio propio (`Surround BT Audio`, licencia MIT) en macOS y WASAPI Loopback nativo en Windows.
+- **Sala 3D y Plano 2D:** arrastra tus parlantes y tu asiento; sugiere mejores ubicaciones según tu sala.
+- **Fuentes:** audio del sistema en vivo, archivos 5.1/7.1 o estéreo con sincronización de video, prueba de canales y objeto 3D interactivo.
+- **Control desde el móvil:** código QR en la misma Wi-Fi, sin instalar nada en el teléfono.
+
+---
+
+## Compilar desde código
 
 ```bash
-# Arrancar servidor web local (http://localhost:8890)
-python3 -m sbt ui
-
-# Permitir control desde dispositivos en la misma red local
-python3 -m sbt ui --lan
-
-# Empaquetar app nativa macOS (.app y .dmg)
+# macOS (.app y .dmg con driver incluido)
 ./packaging/build.sh
 ```
 
-### Comandos de terminal
-```bash
-python3 -m sbt devices            # listar dispositivos de audio disponibles
-python3 -m sbt init "Parlante A" "Parlante B"
-python3 -m sbt layout             # distribución de canales L/R/C/LFE/Ls/Rs
-python3 -m sbt calibrate          # calibración acústica con micrófono
-python3 -m sbt test               # recorrido de prueba por canales
-python3 -m sbt play video.mkv     # reproducir archivo multicanal o estéreo
-python3 -m sbt live               # capturar salida del sistema (BlackHole)
+```powershell
+# Windows (Setup .exe y Portable .zip)
+.\packaging\windows\build.ps1
 ```
 
----
+<details>
+<summary>Ejecución en desarrollo (CLI)</summary>
 
-## Arquitectura Técnica
+```bash
+python3 -m sbt ui                 # interfaz local en http://localhost:8890
+python3 -m sbt devices            # listar dispositivos de audio
+python3 -m sbt init "Parlante A" "Parlante B"
+python3 -m sbt calibrate          # calibración acústica con micrófono
+python3 -m sbt live               # capturar audio del sistema
+```
 
-- **Motor de sincronía (`sbt/engine.py`, `sbt/clock.py`, `sbt/fifo.py`):** salida independiente por parlante con control PI basado en marcas de tiempo de reproducción CoreAudio y remuestreo sinc de 16 puntos con ventana Kaiser.
-- **Espacialización y upmix (`sbt/render.py`, `sbt/upmix.py`, `sbt/spatial3d.py`):** VBAP 2D por ángulos reales y separación primario/ambiente en STFT para mantener diálogos centrados.
-- **Calibración y ecualización (`sbt/calibrate.py`, `sbt/eq.py`, `sbt/dsp.py`):** cruce de graves Linkwitz-Riley de 4.º orden, EQ de usuario de 8 bandas, EQ automática de 25 bandas, Dynamic EQ, Modo Noche y Voces Claras.
-- **Monitoreo acústico (`sbt/monitor.py`):** seguimiento continuo de sincronía (PHAT), volumen adaptativo y enmascaramiento de ruido ambiental.
+</details>
 
 ## Licencia
 
-MIT. Incluye componentes de terceros bajo sus respectivas licencias ([three.js](https://threejs.org), PortAudio, NumPy, SciPy y FFmpeg vía `imageio-ffmpeg`).
+MIT. Incluye [three.js](https://threejs.org), PortAudio, NumPy, SciPy y FFmpeg vía `imageio-ffmpeg`.

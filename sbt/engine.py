@@ -21,13 +21,8 @@ from .sources import SR
 BLOCK = 480                  # productor; distinto de OUT_BLOCK a propósito (ver Speaker._level)
 BASE_FILL = int(0.06 * SR)   # colchón por parlante (además del retraso Bluetooth propio)
 KEEPALIVE = 10 ** (-50 / 20)  # 18 Hz a −50 dBFS: inaudible, pero el parlante «ve» señal y no se duerme
-# Control por retraso real: la hora en que va a sonar cada bloque (la informa CoreAudio, ±10 µs) menos la
-# hora en que se produjo esa muestra. Medido con parlantes BT reales abiertos a 48 kHz (macOS convierte a
-# 44,1): la hora de llegada de las llamadas deambula ±3–7 ms, así que el control por nivel de buffer veía
-# errores de 10–30 ms que no existían y, al perseguirlos (hasta 3000 ppm), los creaba de verdad. La versión
-# anterior de este control usaba la hora de llegada de la llamada y por eso salió peor (0,35–3 ms).
-# Apagado (2026-10-04): en pruebas silenciosas daba ±0,007 ms, pero dentro de la app (en vivo y al calibrar)
-# hizo cientos de saltos (JBL 216, Bose 362) y la calibración quedó en ±40 ms. Hasta entender por qué, por nivel.
+# Control por retraso real (experimental, desactivado por defecto en favor del control por nivel de buffer):
+# usa las marcas de tiempo de reproducción de CoreAudio menos la hora de producción de cada muestra.
 USE_LAT = False
 DEV_LAT_CALLBACKS = 200      # ~2 s para fijar la latencia propia del dispositivo (mediana, reproducible)
 DEV_LAT_CHANGE = 0.005       # s: cambio de la latencia propia del dispositivo que se considera real

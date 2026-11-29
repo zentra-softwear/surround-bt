@@ -153,8 +153,7 @@ def match(levels: list, current_auto: list, snr: list | None = None, hold_below:
     new[:, low] = 0.0
     for i, mask in enumerate(no_boost or []):        # parlantes pequeños: en su zona débil solo bajar
         new[i, mask] = np.minimum(new[i, mask], 0.0)
-    # El micrófono de la MacBook capta poco bajo ~140 Hz: ahí un parlante «parece» flojo aunque no lo
-    # sea. Subir por eso lo satura, así que en esa zona la igualación solo puede bajar.
+    # El micrófono integrado de la Mac capta poco bajo ~140 Hz: en esa zona la igualación solo recorta.
     new[:, _f < MIC_LOW_HZ] = np.minimum(new[:, _f < MIC_LOW_HZ], 0.0)
     # Bajo el cruce, quien lleva los graves se aplana hacia su propio nivel de medios (sin retumbe);
     # el resto no se toca porque ahí ya no suena.
@@ -162,8 +161,7 @@ def match(levels: list, current_auto: list, snr: list | None = None, hold_below:
         raw = np.asarray(levels[i], dtype=float) - cur[i]    # respuesta sin corrección
         rel = raw[low] - raw[(_f >= 250) & (_f <= 1000)].mean()   # relativa a sus propios medios
         rel = np.where(np.array(snr)[i, low] >= MIN_SNR, rel, 0.0) if snr is not None else rel
-        # Solo la mitad y con tope de 6 dB: el micrófono de la Mac exagera los graves de un parlante cercano
-        # (midió +17 dB en el Bose) y aplanarlo entero dejaba huecos de −14 dB en 63–100 Hz con 50 Hz intacto.
+        # Corrección parcial (50 %, tope 6 dB) para evitar sobrecompensar resonancias cercanas al micrófono.
         c = np.clip(-0.5 * rel, -BASS_FLAT_MAX, BASS_FLAT_MAX / 2)
         c[1:-1] = 0.25 * c[:-2] + 0.5 * c[1:-1] + 0.25 * c[2:]
         new[i, low] = c

@@ -208,17 +208,99 @@ class StreamResampler:
         return out.astype(np.float32)
 
 
+class WindowsLoopbackSource:
+    """Captura el audio del sistema en Windows 10/11 vía WASAPI Loopback (sin drivers virtuales)."""
+    realtime = True
+
+    def __init__(self, upmix_stereo: bool = True):
+        import pyaudiowpatch as pyaudio
+        self.pa = pyaudio.PyAudio()
+        dev = self.pa.get_default_wasapi_loopback()
+        self.ch = min(int(dev["maxInputChannels"]), 8)
+        self.native = float(dev["defaultSampleRate"])
+        self.q: queue.Queue = queue.Queue(maxsize=200)
+        self.upmix = make_upmixer() if upmix_stereo else None
+        self.resample = StreamResampler(self.native)
+        self._fmt = pyaudio.paFloat32
+        self._is_float = True
+        try:
+            self.stream = self.pa.open(
+                format=pyaudio.paFloat32,
+                channels=self.ch,
+                rate=int(round(self.native)),
+                input=True,
+                input_device_index=dev["index"],
+                frames_per_buffer=512,
+                stream_callback=self._cb,
+            )
+        except Exception:
+            self._fmt = pyaudio.paInt16
+            self._is_float = False
+            self.stream = self.pa.open(
+                format=pyaudio.paInt16,
+                channels=self.ch,
+                rate=int(round(self.native)),
+                input=True,
+                input_device_index=dev["index"],
+                frames_per_buffer=512,
+                stream_callback=self._cb,
+            )
+        self.stream.start_stream()
+
+    def _cb(self, in_data, frame_count, time_info, status):
+        import pyaudiowpatch as pyaudio
+        if self._is_float:
+            arr = np.frombuffer(in_data, dtype=np.float32).reshape(-1, self.ch).copy()
+        else:
+            arr = (np.frombuffer(in_data, dtype=np.int16).astype(np.float32) / 32768.0).reshape(-1, self.ch)
+        try:
+            self.q.put_nowait(arr)
+        except queue.Full:
+            pass
+        return (None, pyaudio.paContinue)
+
+    def read_available(self, timeout=0.1):
+        try:
+            blk = self.q.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        while self.q.qsize() > 2:
+            try:
+                blk = self.q.get_nowait()
+            except queue.Empty:
+                break
+        blk = self.resample(blk)
+        if not len(blk):
+            return None
+        return to_51(blk, self.upmix)
+
+    def close(self):
+        try:
+            self.stream.stop_stream()
+            self.stream.close()
+        finally:
+            self.pa.terminate()
+
+
 class LiveInputSource:
-    """Captura el audio del sistema desde BlackHole (o cualquier entrada). El reloj de la entrada manda."""
+    """Captura el audio del sistema desde Surround BT Audio / BlackHole (o WASAPI Loopback en Windows)."""
     realtime = True
 
     def __init__(self, device, upmix_stereo: bool = True):
+        import sys
+        from .coreaudio import WIN_LOOPBACK_NAME
+        if sys.platform == "win32" and device == WIN_LOOPBACK_NAME:
+            self._win = WindowsLoopbackSource(upmix_stereo=upmix_stereo)
+            self.ch = self._win.ch
+            self.native = self._win.native
+            return
+        self._win = None
         import sounddevice as sd
         info = sd.query_devices(device, "input")
         self.ch = min(int(info["max_input_channels"]), 8)
         self.q: queue.Queue = queue.Queue(maxsize=200)
         self.upmix = make_upmixer() if upmix_stereo else None
-        # CoreAudio entrega a la frecuencia real del dispositivo (BlackHole suele estar a 44.1 kHz).
+        # CoreAudio/WASAPI entrega a la frecuencia real del dispositivo.
         self.native = float(info["default_samplerate"])
         self.resample = StreamResampler(self.native)
         self.stream = sd.InputStream(device=device, channels=self.ch, samplerate=self.native, latency="low",
@@ -232,6 +314,8 @@ class LiveInputSource:
             pass
 
     def read_available(self, timeout=0.1):
+        if self._win is not None:
+            return self._win.read_available(timeout=timeout)
         try:
             blk = self.q.get(timeout=timeout)
         except queue.Empty:
@@ -248,6 +332,9 @@ class LiveInputSource:
         return to_51(blk, self.upmix)
 
     def close(self):
+        if self._win is not None:
+            self._win.close()
+            return
         self.stream.stop()
         self.stream.close()
 

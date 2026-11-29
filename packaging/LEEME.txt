@@ -1,21 +1,24 @@
 SURROUND BT — sonido envolvente con tus parlantes Bluetooth
 
-INSTALAR
+INSTALACIÓN (SIN TERMINAL NI SERVIDORES)
 1. Arrastra «Surround BT» a la carpeta Aplicaciones.
-2. La primera vez, haz clic derecho sobre la app → «Abrir» → «Abrir».
-   (macOS lo pide porque la app todavía no está registrada en Apple.)
-3. Acepta el permiso del micrófono: se usa para calibrar y sincronizar,
-   no graba ni guarda nada.
+2. Ábrela desde Aplicaciones.
+   Si macOS dice que no pudo verificar el desarrollador:
+   • Abre Ajustes del Sistema → Privacidad y seguridad.
+   • Baja hasta Seguridad y haz clic en «Abrir igualmente».
+   (Solo se hace la primera vez, porque la app es software libre sin firma de pago de Apple.)
+3. Acepta el permiso del micrófono cuando la app lo pida:
+   solo se usa para calibrar y sincronizar tus parlantes; no graba ni guarda audio.
 
 PRIMER USO
-La app te guía paso a paso: conectar los parlantes, decir dónde están,
-afinar el sonido y elegir qué escuchar. Toma unos 3 minutos.
+Al abrirla, un asistente te guía en 3 minutos:
+conectar tus parlantes Bluetooth, ubicarlos en tu sala y calibrarlos automáticamente.
 
-PARA NETFLIX, SPOTIFY, YOUTUBE (audio de la Mac)
-Hace falta BlackHole (gratis): https://existential.audio/blackhole/
-La app te lleva ahí y luego, con un toque, pone el audio de la Mac en
-Surround BT.
+NETFLIX, SPOTIFY, YOUTUBE (AUDIO DE LA MAC)
+No necesitas descargar BlackHole: Surround BT incluye su propio driver de audio virtual (Surround BT Audio).
+Dentro de la app (Asistente o Fuente → En vivo) haz clic en «Instalar Surround BT Audio (incluido)» y queda listo en 3 segundos.
+(Si ya tienes BlackHole instalado, también funciona sin cambiar nada.)
 
-¿ALGO NO SUENA?
-Botón «Ayuda» arriba a la derecha.
+¿NECESITAS AYUDA?
+Toca el botón «Ayuda» en la barra lateral.
 Registro técnico: ~/Library/Logs/Surround BT.log

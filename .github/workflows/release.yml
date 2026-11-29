@@ -1,0 +1,82 @@
+name: Build Release Binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach assets to (e.g. v1.1)"
+        required: false
+        default: "v1.1"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build Windows Setup & Portable ZIP
+        shell: pwsh
+        run: .\packaging\windows\build.ps1
+
+      - name: Smoke-test Windows bundle imports
+        shell: pwsh
+        run: |
+          .\packaging\.venv-win\Scripts\python.exe -c "import sbt.server, sbt.coreaudio, sbt.clock, sbt.sources; print('WIN_IMPORTS_OK', sbt.coreaudio.loopback_name())"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: surround-bt-windows
+          path: |
+            packaging/out/Surround-BT-Windows-Setup.exe
+            packaging/out/Surround-BT-Windows-Portable.zip
+
+      - name: Attach Windows installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        shell: pwsh
+        run: |
+          if ($env:TAG) {
+            gh release upload "$env:TAG" `
+              "packaging/out/Surround-BT-Windows-Setup.exe" `
+              "packaging/out/Surround-BT-Windows-Portable.zip" `
+              --clobber
+          }
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build macOS DMG
+        run: |
+          ./packaging/build.sh
+          cp "packaging/out/Surround BT.dmg" "packaging/out/Surround-BT.dmg"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: surround-bt-macos
+          path: packaging/out/Surround-BT.dmg
+
+      - name: Attach macOS DMG to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -n "$TAG" ]; then
+            gh release upload "$TAG" "packaging/out/Surround-BT.dmg" --clobber
+          fi
