@@ -12,8 +12,8 @@ Convierte 2 a 4 parlantes Bluetooth en sonido envolvente real en **macOS y Windo
 
 | Sistema | Descarga directa | Audio del sistema (Netflix, Spotify, YouTube) |
 | --- | --- | --- |
-| **macOS** (Apple Silicon · macOS 12+) | **[Surround-BT.dmg](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT.dmg)** | Driver virtual `Surround BT Audio` incluido en 1 clic (sin BlackHole) |
-| **Windows 10 / 11** (64-bit) | **[Surround-BT-Windows-Setup.exe](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT-Windows-Setup.exe)** · [Portable .zip](https://github.com/danielmatzenj-png/surround-bt/releases/latest/download/Surround-BT-Windows-Portable.zip) | Captura nativa WASAPI Loopback integrada (sin drivers extra) |
+| **macOS** (Apple Silicon · macOS 12+) | **[Surround-BT.dmg](https://github.com/zentra-softwear/surround-bt/releases/latest/download/Surround-BT.dmg)** | Driver virtual `Surround BT Audio` incluido en 1 clic (sin BlackHole) |
+| **Windows 10 / 11** (64-bit) | **[Surround-BT-Windows-Setup.exe](https://github.com/zentra-softwear/surround-bt/releases/latest/download/Surround-BT-Windows-Setup.exe)** · [Portable .zip](https://github.com/zentra-softwear/surround-bt/releases/latest/download/Surround-BT-Windows-Portable.zip) | Captura nativa WASAPI Loopback integrada (sin drivers extra) |
 
 ### Instalación en 3 pasos
 
